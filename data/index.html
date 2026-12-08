@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VoltCheck · Low-Voltage Tester</title>
+<meta name="claude:search" content="A glassmorphism web dashboard for a portable ESP32 low-voltage tester. Run LAN wire map, continuity, USB power and 0–50 V DC tests, keep tagged test history, read a summary report and learn about each test with short lessons and quizzes. Works like a colorful multimeter or cable-tester app on phone and PC.">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>:root{--bg:#0b0820;--card:rgba(255,255,255,.08);--tx:#f4f2ff;--mu:#b9b4e6;--ln:rgba(255,255,255,.18);--lan:#4d8bff;--cont:#1fd69a;--usb:#a970ff;--dc:#ff8f3d;--ok:#2be38f;--bad:#ff5577;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#e9e6ff;--card:rgba(255,255,255,.55);--tx:#1b1640;--mu:#5d5890;--ln:rgba(255,255,255,.8);--ok:#00a86b;--bad:#e02d55;color-scheme:light}}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.55 'Plus Jakarta Sans',system-ui,-apple-system,Segoe UI,sans-serif;-webkit-font-smoothing:antialiased}
+.blobs{position:fixed;inset:0;z-index:-1;overflow:hidden}.blobs i{position:absolute;width:45vmax;height:45vmax;border-radius:50%;filter:blur(70px);opacity:.55;animation:float 18s ease-in-out infinite alternate}
+.blobs i:nth-child(1){background:#4d8bff;left:-10%;top:-15%}.blobs i:nth-child(2){background:#a970ff;right:-15%;top:20%;animation-delay:-6s}.blobs i:nth-child(3){background:#ff8f3d;left:25%;bottom:-25%;animation-delay:-12s}
+@keyframes float{to{transform:translate(8vw,6vh) scale(1.15)}}
+.glass,.mod,.panel,header,nav{background:var(--card);backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);border:1px solid var(--ln)}
+button,input,select{font:inherit;color:inherit}
+/* intro */
+#intro{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:radial-gradient(circle at 30% 30%,#4d8bff,transparent 50%),radial-gradient(circle at 70% 70%,#ff8f3d,transparent 50%),#2a1366;color:#fff;text-align:center;transition:opacity .7s,transform .7s}
+#intro.out{opacity:0;transform:scale(1.15);pointer-events:none}
+.logo{width:140px;height:140px}
+.logo .ring{fill:none;stroke:#fff;stroke-width:6;stroke-dasharray:380;stroke-dashoffset:380;animation:draw 1.4s ease forwards}
+.logo .bolt{fill:#fff;transform-origin:70px 70px;transform:scale(0);animation:pop .6s 1.1s cubic-bezier(.3,1.6,.5,1) forwards}
+@keyframes draw{to{stroke-dashoffset:0}}@keyframes pop{to{transform:scale(1)}}
+#intro h1{font-size:40px;margin:16px 0 4px;font-weight:800;letter-spacing:-1px;opacity:0;animation:fade .6s 1.4s forwards}
+#intro p{margin:0 0 26px;opacity:0;animation:fade .6s 1.6s forwards}
+#go{border:0;background:#fff;color:#4b2bd6;padding:14px 34px;border-radius:40px;font-weight:600;cursor:pointer;opacity:0;animation:fade .6s 1.9s forwards;box-shadow:0 10px 30px #0004}
+@keyframes fade{to{opacity:1}}
+/* shell */
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;display:flex;align-items:center;gap:12px;padding:12px 20px;background:var(--card);margin:12px;border-radius:18px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:transparent}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:19px;flex:1;letter-spacing:-.02em}
+h1,h2,.brand,.res,.stat b,.kpi b,#clock{font-family:'Space Grotesk','Plus Jakarta Sans',system-ui,sans-serif;letter-spacing:-.02em}
+.res,.kpi b,.stat b,td{font-variant-numeric:tabular-nums}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.kpi{border-radius:18px;padding:12px 14px}.kpi span{font-size:12px;color:var(--mu)}.kpi b{display:block;font-size:24px}
+#clock{font-size:13px;color:var(--mu)}
+.mod{animation:rise .6s both}.grid .mod:nth-child(2),.learn .mod:nth-child(2){animation-delay:.08s}.grid .mod:nth-child(3),.learn .mod:nth-child(3){animation-delay:.16s}.grid .mod:nth-child(4),.learn .mod:nth-child(4){animation-delay:.24s}
+@keyframes rise{from{opacity:0;transform:translateY(16px)}}
+.run{position:relative;overflow:hidden}.rip{position:absolute;border-radius:50%;background:#fff6;transform:scale(0);animation:rip .6s linear;pointer-events:none}@keyframes rip{to{transform:scale(4);opacity:0}}
+#toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom,0px));transform:translate(-50%,30px);opacity:0;padding:10px 18px;border-radius:30px;font-size:14px;font-weight:600;z-index:40;transition:.35s;pointer-events:none;white-space:nowrap}#toast.on{transform:translate(-50%,0);opacity:1}
+@media (max-width:760px){.kpis{grid-template-columns:1fr 1fr}#clock{display:none}}
+.brand svg{width:30px;height:30px}
+.pill{display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:30px;background:rgba(255,255,255,.08);font-size:13px;cursor:pointer;border:1px solid var(--ln)}
+.pill i{width:10px;height:10px;border-radius:50%;background:#ffb020;box-shadow:0 0 0 0 #ffb020;animation:pulse 1.8s infinite}
+.pill.on i{background:var(--ok);--c:var(--ok)}.pill.off i{background:var(--bad);animation:none}
+@keyframes pulse{0%{box-shadow:0 0 0 0 #ffb02088}100%{box-shadow:0 0 0 10px #0000}}
+.ib{border:1px solid var(--ln);background:rgba(255,255,255,.08);border-radius:50%;width:36px;height:36px;cursor:pointer}
+.layout{max-width:1100px;margin:auto;padding:18px 20px 100px;display:grid;grid-template-columns:200px 1fr;gap:20px}
+nav{display:flex;flex-direction:column;gap:6px;position:sticky;top:90px;align-self:start;padding:8px;border-radius:18px}
+nav button{border:0;background:none;text-align:left;padding:11px 14px;border-radius:12px;cursor:pointer;font-weight:600;color:var(--mu)}
+nav button.on{background:rgba(255,255,255,.14);color:var(--tx);box-shadow:inset 4px 0 0 #8b3dff}
+.tagbar{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+label{display:block;font-size:12px;color:var(--mu);margin-bottom:4px}
+input,select{width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--ln);background:rgba(255,255,255,.07)}select option{color:#1b1640}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.mod{border-radius:22px;padding:18px;box-shadow:0 10px 40px #0003,inset 0 1px 0 #fff3;transition:transform .25s;position:relative;overflow:hidden}
+.mod:hover{transform:translateY(-3px)}.mod::before{content:"";position:absolute;inset:0 0 auto;height:4px;background:linear-gradient(90deg,var(--c),transparent)}
+.mod h2{margin:0;font-size:17px;color:var(--c)}.mod .sub{color:var(--mu);font-size:13px}
+.ctl{display:flex;gap:8px;margin-top:12px}.ctl select{flex:1}
+.run{border:0;background:linear-gradient(135deg,var(--c),color-mix(in srgb,var(--c) 60%,#fff));box-shadow:0 6px 20px color-mix(in srgb,var(--c) 45%,transparent);color:#fff;padding:10px 20px;border-radius:12px;font-weight:600;cursor:pointer;transition:transform .15s}
+.run:active{transform:scale(.94)}.run:disabled{opacity:.6}
+.res{margin-top:14px;font-size:28px;font-weight:700;min-height:39px}
+.res.pop{animation:rpop .45s cubic-bezier(.3,1.6,.5,1)}@keyframes rpop{from{transform:scale(.6);opacity:0}}
+.PASS{color:var(--ok)}.FAIL{color:var(--bad)}
+.badge{font-size:12px;padding:3px 10px;border-radius:20px;color:#fff;vertical-align:middle;margin-left:6px}
+.badge.PASS{background:var(--ok)}.badge.FAIL{background:var(--bad)}
+.scan::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--c) 25%,transparent),transparent);animation:scan 1s linear infinite}
+@keyframes scan{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.pins{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin-top:14px}
+.pin{text-align:center;font-size:11px;color:var(--mu)}
+.wire{height:34px;border-radius:8px;border:2px solid var(--ln);margin-bottom:3px;transition:transform .3s}
+.pin.b .wire{border-color:var(--bad);animation:shake .4s}@keyframes shake{25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+.gauge{width:100%;max-width:220px;display:block;margin:10px auto 0}
+.gauge .needle{transition:transform 1s cubic-bezier(.3,1.4,.5,1);transform-origin:110px 110px}
+.bar{height:12px;border-radius:8px;background:rgba(255,255,255,.1);margin-top:12px;overflow:hidden;position:relative}
+.bar b{position:absolute;inset:0 auto 0 0;width:0;background:var(--c);border-radius:8px;transition:width .8s}
+.bar u{position:absolute;top:0;bottom:0;left:79%;width:9%;background:#00a86b44}
+.panel{border-radius:22px;padding:18px}
+.tools{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}.tools input{flex:1;min-width:160px}
+.btn{border:1px solid var(--ln);background:rgba(255,255,255,.08);padding:10px 14px;border-radius:10px;cursor:pointer;font-weight:600}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:9px;border-bottom:1px solid var(--ln);white-space:nowrap}th{color:var(--mu);font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+.stat{border-radius:16px;padding:14px;color:#fff}.stat b{display:block;font-size:28px}
+textarea{width:100%;height:110px;margin-top:10px;font:12px monospace;background:var(--bg);color:var(--tx);border:1px solid var(--ln);border-radius:10px}
+.hide{display:none!important}
+.hero{border-radius:22px;padding:18px 20px;margin-bottom:16px}.hero small{color:var(--mu);letter-spacing:.12em;font-size:11px}.hero h1{margin:4px 0;font-size:20px;line-height:1.3;background:linear-gradient(90deg,#8fb4ff,#d3a8ff,#ffb27a);-webkit-background-clip:text;background-clip:text;color:transparent}
+.learn{display:grid;grid-template-columns:1fr 1fr;gap:16px}.learn .mod p{margin:8px 0;font-size:14px}.learn h3{font-size:13px;color:var(--c);margin:12px 0 4px}
+.opts{display:grid;gap:6px;margin-top:8px}.opts button{text-align:left;padding:9px 12px;border-radius:12px;border:1px solid var(--ln);background:rgba(255,255,255,.06);cursor:pointer}.opts button.y{background:color-mix(in srgb,var(--ok) 30%,transparent);border-color:var(--ok)}.opts button.n{background:color-mix(in srgb,var(--bad) 25%,transparent);border-color:var(--bad)}
+.strip{display:flex;gap:3px;margin-top:6px}.strip span{flex:1;height:22px;border-radius:5px}
+.prog{height:8px;border-radius:8px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:8px}.prog b{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--lan),var(--usb),var(--dc));transition:width .6s}
+footer{text-align:center;color:var(--mu);font-size:12px;margin-top:22px}footer b{color:var(--tx)}
+.credit{margin-top:22px;font-size:12px;opacity:.85}
+@media (max-width:760px){.learn{grid-template-columns:1fr}}
+:focus-visible{outline:3px solid #8b3dff;outline-offset:2px}
+@media (max-width:760px){.layout{grid-template-columns:1fr;padding:14px 14px 100px}.grid,.tagbar{grid-template-columns:1fr}
+nav{position:fixed;top:auto;bottom:calc(10px + env(safe-area-inset-bottom,0px));left:10px;right:10px;flex-direction:row;padding:6px;z-index:6}nav button{padding:10px 4px;font-size:13px}.hero h1{font-size:18px}
+nav button{flex:1;text-align:center}nav button.on{box-shadow:inset 0 -3px 0 #8b3dff}.pill span{display:none}.brand small{display:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.logo .ring{stroke-dashoffset:0}.logo .bolt{transform:none}#intro *{opacity:1!important}}
+@media print{#intro,header,nav,.np{display:none!important}body{background:#fff;color:#000}.layout{display:block}}
+</style></head><body>
+<div class="blobs" aria-hidden="true"><i></i><i></i><i></i></div>
+<div id="intro"><div>
+<svg class="logo" viewBox="0 0 140 140"><circle class="ring" cx="70" cy="70" r="60"/><path class="bolt" d="M78 22 40 78h26l-6 40 40-58H74z"/></svg>
+<h1>VoltCheck</h1><p>ESP32 portable low-voltage tester · CTU-Danao</p>
+<button id="go">Start testing</button></div></div>
+<header class="glass"><div class="brand"><svg viewBox="0 0 140 140"><circle cx="70" cy="70" r="64" fill="#8b3dff"/><path d="M78 22 40 78h26l-6 40 40-58H74z" fill="#fff"/></svg>VoltCheck <small style="font-weight:400;color:var(--mu);font-size:13px">Dashboard</small></div>
+<div class="pill" id="pill" title="Tap to switch data source"><i></i><span id="conn">Simulator</span></div>
+<button class="ib" id="snd" title="Sound on/off" aria-label="Sound on/off">🔊</button></header>
+<div class="layout">
+<nav class="np"><button class="on" data-v="test">⚡ Test</button><button data-v="hist">🗂 History</button><button data-v="learn">🎓 Learn</button><button data-v="rep">📊 Report</button></nav>
+<main>
+<div class="hero glass"><small>CAPSTONE RESEARCH · BIT COMPUTER TECHNOLOGY · CTU-DANAO</small><h1>Design and Development of an ESP32-Based Portable Low-Voltage Tester with Wi-Fi Web Dashboard for LAN Cable Wire Mapping, Continuity, USB Power, and DC Voltage Testing in a Computer Laboratory</h1></div>
+<section id="v-test">
+<div class="tagbar"><div><label for="tag">Tag (cable, port or computer)</label><input id="tag" placeholder="PC-07, LAN-12, USB-Front-1"></div>
+<div><label for="who">Tested by</label><input id="who" placeholder="Name or student ID"></div></div>
+<div class="kpis"><div class="kpi glass"><span>Tests run</span><b id="k1">0</b></div><div class="kpi glass"><span>Pass rate</span><b id="k2">—</b></div><div class="kpi glass"><span>Items tagged</span><b id="k3">0</b></div><div class="kpi glass"><span>Last test</span><b id="k4" style="font-size:16px;padding-top:6px">—</b></div></div>
+<div class="grid">
+<div class="mod" id="m-lan" style="--c:var(--lan)"><h2>LAN wire map</h2><div class="sub">8 conductors, T568B</div>
+<div class="ctl np"><select id="lanSim" aria-label="Simulated condition"><option value="r">Random condition</option><option value="good">Good</option><option value="open">Open</option><option value="short">Short</option><option value="mis">Miswired</option></select><button class="run" onclick="run('lan')">Test</button></div>
+<div class="pins" id="pins"></div><div class="res" id="r-lan"></div><div class="sub" id="d-lan">Plug both ends in, then tap Test.</div></div>
+<div class="mod" id="m-cont" style="--c:var(--cont)"><h2>Continuity</h2><div class="sub">Open or closed path</div>
+<div class="ctl np"><button class="run" onclick="run('cont')">Test</button></div>
+<div class="res" id="r-cont"></div><div class="sub" id="d-cont">Touch the probes to both ends of the wire.</div></div>
+<div class="mod" id="m-usb" style="--c:var(--usb)"><h2>USB port power</h2><div class="sub">Pass range 4.75–5.25 V</div>
+<div class="ctl np"><button class="run" onclick="run('usb')">Test</button></div>
+<div class="bar"><u></u><b id="ubar"></b></div><div class="res" id="r-usb"></div><div class="sub" id="d-usb">Plug the tester into the USB port.</div></div>
+<div class="mod" id="m-dc" style="--c:var(--dc)"><h2>DC voltage</h2><div class="sub">Range 0–50 V</div>
+<div class="ctl np"><select id="nom" aria-label="Expected voltage"><option value="3.3">Expect 3.3 V</option><option value="5" selected>Expect 5 V</option><option value="9">Expect 9 V</option><option value="12">Expect 12 V</option><option value="19">Expect 19 V</option><option value="24">Expect 24 V</option><option value="48">Expect 48 V</option></select><button class="run" onclick="run('dc')">Measure</button></div>
+<svg class="gauge" viewBox="0 0 220 125"><path d="M20 110a90 90 0 0 1 180 0" fill="none" stroke="var(--ln)" stroke-width="14" stroke-linecap="round"/><path id="garc" d="M20 110a90 90 0 0 1 180 0" fill="none" stroke="var(--dc)" stroke-width="14" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100" style="transition:stroke-dasharray 1s"/><g class="needle" id="needle" style="transform:rotate(-90deg)"><line x1="110" y1="110" x2="110" y2="34" stroke="var(--tx)" stroke-width="4" stroke-linecap="round"/></g><circle cx="110" cy="110" r="8" fill="var(--tx)"/><text x="14" y="124" font-size="11" fill="var(--mu)">0</text><text x="194" y="124" font-size="11" fill="var(--mu)">50 V</text></svg>
+<div class="res" id="r-dc"></div><div class="sub" id="d-dc">Red probe to +, black to ground.</div></div>
+</div></section>
+<section id="v-hist" class="hide"><div class="panel">
+<div class="tools np"><input id="q" placeholder="Filter by tag or test" oninput="hist()" aria-label="Filter"><button class="btn" onclick="copyCsv()">Copy CSV</button><button class="btn" id="clr" onclick="clr()">Clear all</button></div>
+<div class="tw"><table><thead><tr><th>Time</th><th>Tag</th><th>Test</th><th>Reading</th><th>Result</th><th>By</th></tr></thead><tbody id="tb"></tbody></table></div>
+<textarea id="csv" class="hide np" readonly aria-label="CSV"></textarea></div></section>
+<section id="v-learn" class="hide">
+<div class="panel" style="margin-bottom:16px"><b>Learn about the four tests</b> <span style="color:var(--mu);font-size:13px">Read each card, then answer its quick check.</span><div class="prog"><b id="lp"></b></div><div style="font-size:13px;color:var(--mu);margin-top:6px" id="lt">0 of 4 learned</div></div>
+<div class="learn" id="learn"></div></section>
+<section id="v-rep" class="hide"><div class="panel" id="rep"></div></section>
+<footer><b>michendevelopment</b></footer>
+</main></div>
+<script>
+const $=id=>document.getElementById(id),N={lan:'LAN wire map',cont:'Continuity',usb:'USB power',dc:'DC voltage'};
+const W=['repeating-linear-gradient(45deg,#fff 0 5px,#ff8a00 5px 10px)','#ff8a00','repeating-linear-gradient(45deg,#fff 0 5px,#16b04a 5px 10px)','#2f6bff','repeating-linear-gradient(45deg,#fff 0 5px,#2f6bff 5px 10px)','#16b04a','repeating-linear-gradient(45deg,#fff 0 5px,#8a5a2b 5px 10px)','#8a5a2b'];
+let recs=[],mute=false,dev=false;try{recs=JSON.parse(localStorage.getItem('lvt')||'[]');mute=localStorage.getItem('lvt-m')=='1'}catch(e){}
+const save=()=>{try{localStorage.setItem('lvt',JSON.stringify(recs))}catch(e){}};
+let ac;function tone(f,d,t='sine',v=.15,at=0){if(mute)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain(),s=ac.currentTime+at;o.type=t;o.frequency.value=f;g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(v,s+.02);g.gain.exponentialRampToValueAtTime(.001,s+d);o.connect(g).connect(ac.destination);o.start(s);o.stop(s+d)}catch(e){}}
+const sfx={intro:()=>[523,659,784,1047].forEach((f,i)=>tone(f,.5,'triangle',.18,i*.12)),pass:()=>{tone(880,.15);tone(1320,.25,'sine',.15,.1)},fail:()=>{tone(220,.18,'square',.08);tone(180,.3,'square',.08,.15)},tick:()=>tone(1500,.04,'sine',.05)};
+$('go').onclick=()=>{mute=false;sfx.intro();$('intro').classList.add('out');setTimeout(()=>$('intro').remove(),800)};
+$('snd').textContent=mute?'🔇':'🔊';$('snd').onclick=()=>{mute=!mute;$('snd').textContent=mute?'🔇':'🔊';try{localStorage.setItem('lvt-m',mute?'1':'0')}catch(e){}};
+$('pill').onclick=()=>{dev=!dev;$('pill').className='pill';$('conn').textContent=dev?'ESP32 · checking…':'Simulator';$('lanSim').style.display=dev?'none':'';if(dev)ping()};
+async function ping(){try{const r=await fetch('/api/status',{cache:'no-store'});if(!r.ok)throw 0;$('pill').className='pill on';$('conn').textContent='ESP32 connected'}catch(e){$('pill').className='pill off';$('conn').textContent='ESP32 not found'}}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{sfx.tick();document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x==b));['test','hist','learn','rep'].forEach(v=>$('v-'+v).classList.toggle('hide',v!=b.dataset.v));hist();rep()});
+const rnd=(a,b)=>a+Math.random()*(b-a);
+function sim(t){
+ if(t=='lan'){let m=[1,2,3,4,5,6,7,8],k=$('lanSim').value;if(k=='r')k=['good','open','short','mis'][Math.floor(Math.random()*4)];const i=Math.floor(Math.random()*8);if(k=='open')m[i]=0;if(k=='short'){m[i]=-1;m[(i+1)%8]=-1}if(k=='mis')[m[2],m[5]]=[m[5],m[2]];return{map:m}}
+ if(t=='cont')return{closed:Math.random()>.3,ohms:+rnd(.2,1.5).toFixed(2)};
+ if(t=='usb')return{volts:+(Math.random()>.25?rnd(4.85,5.15):rnd(3.9,4.6)).toFixed(2)};
+ const n=+$('nom').value;return{volts:+Math.min(50,n*rnd(Math.random()>.2?.97:.8,1.03)).toFixed(2)}}
+async function get(t){if(!dev){await new Promise(r=>setTimeout(r,900));return sim(t)}const r=await fetch('/api/'+t+(t=='dc'?'?nom='+$('nom').value:''),{cache:'no-store'});if(!r.ok)throw 0;return r.json()}
+function pins(m){$('pins').innerHTML=m.map((v,i)=>{const g=v==i+1;return`<div class="pin ${g?'':'b'}"><div class="wire" style="background:${W[i]}"></div>${i+1}<br>${v==0?'open':v<0?'short':g?'ok':'→'+v}</div>`}).join('')}
+function judge(t,d){
+ if(t=='lan'){pins(d.map);let o=0,s=0,w=0;d.map.forEach((v,i)=>{if(v==0)o++;else if(v<0)s++;else if(v!=i+1)w++});const st=o?'Open':s?'Short':w?'Miswired':'Good',bad=d.map.map((v,i)=>v!=i+1?i+1:0).filter(Boolean);return{txt:st,read:st+(bad.length?' on pin '+bad.join(', '):' on all 8 pins'),pass:st=='Good'}}
+ if(t=='cont')return{txt:d.closed?'Closed':'Open',read:d.closed?'Closed path, '+d.ohms+' Ω':'No path between probes',pass:d.closed};
+ if(t=='usb'){$('ubar').style.width=Math.min(100,d.volts/6*100)+'%';return{txt:d.volts.toFixed(2)+' V',read:d.volts.toFixed(2)+' V supplied',pass:d.volts>=4.75&&d.volts<=5.25}}
+ const n=+$('nom').value,v=d.volts;$('needle').style.transform=`rotate(${-90+Math.min(v,50)/50*180}deg)`;$('garc').setAttribute('stroke-dasharray',Math.min(v,50)/50*100+' 100');
+ if(v>50)return{txt:'Over range',read:'Above 50 V. Disconnect now.',pass:false};const e=Math.abs(v-n)/n*100;return{txt:v.toFixed(2)+' V',read:`${v.toFixed(2)} V, expected ${n} V (${e.toFixed(1)}% off)`,pass:e<=5}}
+async function run(t){const m=$('m-'+t),r=$('r-'+t),b=m.querySelector('.run');b.disabled=true;m.classList.add('scan');r.className='res';r.textContent='';$('d-'+t).textContent='Testing…';sfx.tick();
+ try{const j=judge(t,await get(t));r.innerHTML=j.txt+`<span class="badge ${j.pass?'PASS':'FAIL'}">${j.pass?'PASS':'FAIL'}</span>`;r.classList.add('pop',j.pass?'PASS':'FAIL');$('d-'+t).textContent=j.read;(j.pass?sfx.pass:sfx.fail)();setTimeout(()=>{toast((j.pass?'✅ ':'⚠️ ')+N[t]+' saved to history');kpi()},0);
+  recs.unshift({time:new Date().toLocaleString(),tag:$('tag').value.trim()||'(untagged)',test:N[t],reading:j.read,result:j.pass?'PASS':'FAIL',by:$('who').value.trim()});save()}
+ catch(e){r.textContent='No connection';r.classList.add('pop','FAIL');$('d-'+t).textContent='Join the tester’s Wi-Fi, or tap the status pill to use the simulator.';sfx.fail();$('pill').className='pill off'}
+ m.classList.remove('scan');b.disabled=false}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function hist(){const q=$('q').value.toLowerCase(),f=recs.filter(r=>(r.tag+r.test).toLowerCase().includes(q));$('tb').innerHTML=f.map(r=>`<tr><td>${esc(r.time)}</td><td>${esc(r.tag)}</td><td>${r.test}</td><td>${esc(r.reading)}</td><td><span class="badge ${r.result}">${r.result}</span></td><td>${esc(r.by)}</td></tr>`).join('')||'<tr><td colspan="6" style="color:var(--mu)">No tests yet. Run one from the Test tab.</td></tr>'}
+let armed=0;function clr(){if(!armed){armed=1;$('clr').textContent='Tap again to confirm';setTimeout(()=>{armed=0;$('clr').textContent='Clear all'},3000);return}recs=[];save();kpi();armed=0;$('clr').textContent='Clear all';hist()}
+function csv(){const h=['time','tag','test','reading','result','by'];return[h.join(',')].concat(recs.map(r=>h.map(k=>'"'+String(r[k]).replace(/"/g,'""')+'"').join(','))).join('\n')}
+async function copyCsv(){const t=$('csv');t.value=csv();t.classList.remove('hide');try{await navigator.clipboard.writeText(t.value);sfx.pass()}catch(e){t.select()}}
+function rep(){const by={};recs.forEach(r=>(by[r.tag]=by[r.tag]||[]).push(r));const p=recs.filter(r=>r.result=='PASS').length;
+ $('rep').innerHTML=`<h2 style="margin:0">Equipment test report</h2><div style="color:var(--mu);font-size:13px">Computer Laboratory, CTU-Danao. michendevelopment. Generated ${new Date().toLocaleString()}</div>
+ <div class="stats"><div class="stat" style="background:var(--lan)"><b>${recs.length}</b>tests</div><div class="stat" style="background:var(--ok)"><b>${p}</b>passed</div><div class="stat" style="background:var(--bad)"><b>${recs.length-p}</b>failed</div></div>
+ <div class="tw"><table><thead><tr><th>Tag</th><th>Tests</th><th>Failures</th><th>Latest</th></tr></thead><tbody>${Object.entries(by).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v.length}</td><td>${v.filter(x=>x.result=='FAIL').length}</td><td>${v[0].test}: ${esc(v[0].reading)} <span class="badge ${v[0].result}">${v[0].result}</span></td></tr>`).join('')||'<tr><td colspan="4" style="color:var(--mu)">No data yet.</td></tr>'}</tbody></table></div>
+ <p class="np" style="color:var(--mu);font-size:13px">To print or save as PDF, use Export → PDF on this page.</p>`}
+const L=[{k:'lan',t:'LAN wire map',i:'🌐',w:'A LAN (Ethernet) cable has 8 thin wires twisted in 4 pairs. Every pin on one end must reach the same pin on the other end, in the T568B order below.',h:'VoltCheck sends a signal down one wire at a time and checks which pin answers on the far end. That finds open, shorted and miswired pins.',f:'The twists cancel electrical noise. Untwist a pair too far at the plug and the cable can fail at high speeds.',q:'Pin 1 should reach pin 3 on the other end. What fault is this?',o:['Open','Miswired','Short'],a:1},
+{k:'cont',t:'Continuity',i:'🔗',w:'Continuity means electricity has an unbroken path from one point to another, like a closed door versus an open one.',h:'A small current flows from one probe to the other. Low resistance means a closed path; no current means the path is open.',f:'A broken wire inside its insulation can look perfect from outside. A continuity test finds it in seconds.',q:'The tester shows “Open path”. What does it mean?',o:['The wire is broken somewhere','The wire is fine','The voltage is too high'],a:0},
+{k:'usb',t:'USB power',i:'🔌',w:'A USB port supplies 5 volts to charge and power devices. The USB standard allows about 4.75 V to 5.25 V.',h:'VoltCheck reads the port’s voltage through a divider and compares it to the safe range.',f:'A loose or worn port can drop below 4.75 V, which is why some phones charge slowly on certain PCs.',q:'A port reads 4.30 V. What’s the result?',o:['PASS','FAIL']  ,a:1},
+{k:'dc',t:'DC voltage',i:'🔋',w:'DC (direct current) flows in one direction, like from a battery or a power adapter. Computers use 3.3 V, 5 V and 12 V inside.',h:'Two resistors scale up to 50 V down to a level the ESP32 can safely read, then the code multiplies it back.',f:'Voltage is like water pressure in a pipe: higher pressure pushes more current through the same path.',q:'A 12 V supply reads 12.3 V. Within ±5%, is it OK?',o:['Yes, PASS','No, FAIL'],a:0}];
+let done={};try{done=JSON.parse(localStorage.getItem('lvt-l')||'{}')}catch(e){}
+function prog(){const n=Object.keys(done).length;$('lp').style.width=n*25+'%';$('lt').textContent=n+' of 4 learned'+(n==4?' 🎉 All done!':'')}
+$('learn').innerHTML=L.map((x,n)=>`<div class="mod" style="--c:var(--${x.k})"><h2>${x.i} Learn about ${x.t}</h2>
+<h3>What is it?</h3><p>${x.w}</p>${x.k=='lan'?'<div class="strip">'+W.map(c=>`<span style="background:${c}"></span>`).join('')+'</div>':''}
+<h3>How VoltCheck tests it</h3><p>${x.h}</p><h3>Did you know?</h3><p>${x.f}</p>
+<h3>Quick check</h3><p>${x.q}</p><div class="opts">${x.o.map((o,j)=>`<button onclick="ans(this,${n},${j})">${o}</button>`).join('')}</div></div>`).join('');
+function ans(b,n,j){const ok=j==L[n].a;b.parentNode.querySelectorAll('button').forEach((x,k)=>{x.classList.remove('y','n');if(k==L[n].a&&ok)x.classList.add('y')});b.classList.add(ok?'y':'n');(ok?sfx.pass:sfx.fail)();if(ok){done[n]=1;try{localStorage.setItem('lvt-l',JSON.stringify(done))}catch(e){}prog()}}
+prog();
+pins([1,2,3,4,5,6,7,8]);
+document.body.insertAdjacentHTML('beforeend','<div id="toast" class="glass" role="status"></div>');
+let tt;function toast(m){const e=$('toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),2200)}
+function count(el,to,suf=''){const s=performance.now();(function f(n){const p=Math.min(1,(n-s)/600);el.textContent=Math.round(to*p)+suf;if(p<1)requestAnimationFrame(f)})(s)}
+function kpi(){const p=recs.filter(r=>r.result=='PASS').length;count($('k1'),recs.length);if(recs.length)count($('k2'),Math.round(p/recs.length*100),'%');else $('k2').textContent='—';count($('k3'),new Set(recs.map(r=>r.tag)).size);$('k4').textContent=recs[0]?recs[0].test:'—'}
+kpi();
+document.addEventListener('pointerdown',e=>{const b=e.target.closest('.run');if(!b)return;const r=b.getBoundingClientRect(),d=Math.max(r.width,r.height),s=document.createElement('span');s.className='rip';s.style.cssText=`width:${d}px;height:${d}px;left:${e.clientX-r.left-d/2}px;top:${e.clientY-r.top-d/2}px`;b.appendChild(s);setTimeout(()=>s.remove(),600)});
+const ck=document.createElement('span');ck.id='clock';document.querySelector('.brand').after(ck);(function c(){ck.textContent=new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});setTimeout(c,15000)})();
+if(location.protocol==='http:'){$('pill').onclick()} // served by the ESP32: use the real device automatically
+</script></body></html>
